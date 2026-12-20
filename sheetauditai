@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SheetAuditAI — Offline Excel Formula & Override Auditor</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
+      --accent: #38bdf8; --red: #ef4444; --amber: #f59e0b; --purple: #a855f7;
+      --green: #22c55e; --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .container { max-width: 1100px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: 1.4rem; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .subtitle { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+    .badge-safe { background: #14532d; color: #86efac; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; }
+    .badge-pro { background: #3b0764; color: #e9d5ff; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      background: var(--accent); color: #0f172a; border: none; padding: 8px 14px;
+      border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.85rem;
+    }
+    button.secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    button.pro-btn { background: var(--amber); color: #0f172a; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .banner {
+      display: none; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+      background: #451a03; border: 1px solid var(--amber); color: #fde68a;
+      padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 0.86rem;
+    }
+    .dropzone {
+      border: 2px dashed var(--border); background: var(--card); border-radius: 10px;
+      padding: 32px 16px; text-align: center; cursor: pointer; margin-bottom: 18px;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .dropzone.dragover { border-color: var(--accent); background: #16243d; }
+    .dropzone p { margin: 6px 0 0; color: var(--muted); font-size: 0.85rem; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .kpi { background: var(--card); padding: 14px; border-radius: 8px; border: 1px solid var(--border); }
+    .kpi span { color: var(--muted); font-size: 0.78rem; display: block; }
+    .kpi strong { font-size: 1.35rem; margin-top: 4px; display: block; }
+    .card { background: var(--card); padding: 16px; border-radius: 8px; border: 1px solid var(--border); }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+    .toolbar input, .toolbar select {
+      padding: 8px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 0.85rem;
+    }
+    .toolbar input { flex: 1; min-width: 180px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    code { background: #0f172a; padding: 2px 6px; border-radius: 4px; font-size: 0.8rem; color: #e2e8f0; }
+    .tag { padding: 3px 8px; border-radius: 12px; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
+    .t-override { background: #78350f; color: #fde68a; }
+    .t-error { background: #7f1d1d; color: #fecaca; }
+    .t-pattern { background: #4c1d95; color: #e9d5ff; }
+    .t-textnum { background: #1e3a8a; color: #bfdbfe; }
+    .print-header, .print-locked { display: none; }
+
+    /* License Modal */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78);
+      align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      max-width: 440px; width: 100%; padding: 20px;
+    }
+    .modal h2 { margin: 0 0 8px; font-size: 1.15rem; }
+    .modal p { margin: 0 0 12px; color: var(--muted); font-size: 0.85rem; line-height: 1.45; }
+    .modal ul { margin: 0 0 16px; padding-left: 18px; font-size: 0.85rem; color: #e2e8f0; }
+    .modal li { margin-bottom: 4px; }
+    .modal input {
+      width: 100%; padding: 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 0.9rem; margin-bottom: 10px;
+    }
+    .modal-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .modal-msg { font-size: 0.82rem; margin-top: 8px; min-height: 18px; }
+    .buy-link {
+      display: block; text-align: center; background: var(--amber); color: #0f172a;
+      text-decoration: none; padding: 10px; border-radius: 6px; font-weight: 700;
+      font-size: 0.88rem; margin-bottom: 14px;
+    }
+
+    @media print {
+      body { background: #fff; color: #000; padding: 0; }
+      body:not(.is-pro) .container { display: none !important; }
+      body:not(.is-pro) .print-locked { display: block; padding: 24px; font-size: 1rem; }
+      .no-print, .modal-backdrop { display: none !important; }
+      .print-header { display: block; margin-bottom: 16px; border-bottom: 2px solid #000; padding-bottom: 8px; }
+      .card, .kpi { background: #fff; border: 1px solid #ccc; }
+      .kpi span, th { color: #333; }
+      code { background: #f1f5f9; color: #000; }
+      .tag { border: 1px solid #000; background: #fff !important; color: #000 !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="print-locked">PDF Exception Reports require a SheetAuditAI Pro license ($19 one-time).</div>
+
+  <div class="container">
+    <header class="no-print">
+      <div>
+        <h1>
+          SheetAuditAI
+          <span class="badge-safe">100% Offline • Zero Upload</span>
+          <span class="badge-pro" id="planBadge">Free Tier (Tab 1)</span>
+        </h1>
+        <div class="subtitle">Instant sanity-check for AI-generated & client-submitted Excel workbooks</div>
+      </div>
+      <div class="actions">
+        <button class="pro-btn" id="btnUnlock" onclick="openModal()">Unlock Pro ($19)</button>
+        <button class="secondary" id="btnCsv" disabled onclick="handleExportCSV()">🔒 Export CSV</button>
+        <button id="btnPrint" disabled onclick="handlePrintPDF()">🔒 Save PDF Report</button>
+      </div>
+    </header>
+
+    <div class="banner no-print" id="upgradeBanner">
+      <span id="bannerText"></span>
+      <button class="pro-btn" onclick="openModal()">Unlock All Tabs ($19 Once)</button>
+    </div>
+
+    <div class="print-header">
+      <h2 style="margin:0">SheetAuditAI — Spreadsheet Exception Report</h2>
+      <p id="printMeta" style="margin:4px 0 0;font-size:0.85rem;"></p>
+    </div>
+
+    <div class="dropzone no-print" id="dropzone" onclick="document.getElementById('fileInput').click()">
+      <strong>Drop an .xlsx or .xls file here (or click to browse)</strong>
+      <p id="fileStatus">Your file stays on your device — zero spreadsheet uploads.</p>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsm" style="display:none" />
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><span>Total Issues Flagged</span><strong id="kpi-total">0</strong></div>
+      <div class="kpi"><span>Hardcoded Overrides</span><strong id="kpi-override" style="color:var(--amber)">0</strong></div>
+      <div class="kpi"><span>Formula Errors</span><strong id="kpi-error" style="color:var(--red)">0</strong></div>
+      <div class="kpi"><span>Inconsistent Formulas</span><strong id="kpi-pattern" style="color:var(--purple)">0</strong></div>
+      <div class="kpi"><span>Text-as-Number</span><strong id="kpi-textnum" style="color:var(--accent)">0</strong></div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar no-print">
+        <input id="search" placeholder="Search cell, sheet, or formula..." oninput="renderTable()" />
+        <select id="filterSheet" onchange="renderTable()"><option value="ALL">All Audited Sheets</option></select>
+        <select id="filterType" onchange="renderTable()">
+          <option value="ALL">All Issue Types</option>
+          <option value="Hardcoded Override">Hardcoded Override</option>
+          <option value="Formula Error">Formula Error</option>
+          <option value="Inconsistent Formula">Inconsistent Formula</option>
+          <option value="Text-as-Number">Text-as-Number</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Sheet</th>
+              <th>Cell</th>
+              <th>Issue Type</th>
+              <th>Current Value / Formula</th>
+              <th>Audit Note</th>
+            </tr>
+          </thead>
+          <tbody id="tbody">
+            <tr><td colspan="5" style="text-align:center;color:var(--muted)">Upload an Excel workbook above to run an instant offline audit.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- License Key Modal -->
+  <div class="modal-backdrop no-print" id="licenseModal">
+    <div class="modal">
+      <h2>Unlock SheetAuditAI Pro ($19 One-Time)</h2>
+      <p>Pay once, own forever. No subscriptions.</p>
+      <ul>
+        <li>Audit unlimited multi-tab Excel workbooks</li>
+        <li>1-click printable PDF Client Exception Reports</li>
+        <li>Export full audit findings to CSV</li>
+      </ul>
+      <a class="buy-link" href="https://yourname.gumroad.com/l/sheetauditai" target="_blank" rel="noopener">
+        Get Your $19 License Key on Gumroad →
+      </a>
+      <input id="licenseInput" type="text" placeholder="Paste Gumroad license key (e.g. A1B2C3D4-...)" />
+      <div class="modal-actions">
+        <button id="btnActivate" onclick="verifyLicense()">Activate Key</button>
+        <button class="secondary" onclick="closeModal()">Close</button>
+      </div>
+      <div class="modal-msg" id="modalMsg"></div>
+      <p style="margin-top:10px;font-size:0.75rem;">Only your license key is checked once. Your Excel files never leave your device.</p>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'sheetauditai_pro_license';
+    let isPro = Boolean(localStorage.getItem(STORAGE_KEY));
+    let lastWorkbook = null;
+    let allIssues = [];
+    let currentFileName = '';
+
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+
+    function syncProUI() {
+      document.body.classList.toggle('is-pro', isPro);
+      document.getElementById('planBadge').textContent = isPro ? 'Pro Unlocked' : 'Free Tier (Tab 1)';
+      document.getElementById('btnUnlock').style.display = isPro ? 'none' : 'inline-block';
+      document.getElementById('btnCsv').textContent = isPro ? 'Export CSV' : '🔒 Export CSV';
+      document.getElementById('btnPrint').textContent = isPro ? 'Print / Save PDF Report' : '🔒 Save PDF Report';
+      if (isPro) document.getElementById('upgradeBanner').style.display = 'none';
+    }
+    syncProUI();
+
+    function openModal() {
+      document.getElementById('modalMsg').textContent = '';
+      document.getElementById('licenseModal').classList.add('open');
+    }
+    function closeModal() {
+      document.getElementById('licenseModal').classList.remove('open');
+    }
+
+    async function verifyLicense() {
+      const key = document.getElementById('licenseInput').value.trim();
+      const msg = document.getElementById('modalMsg');
+      const btn = document.getElementById('btnActivate');
+      if (!key) { msg.style.color = 'var(--amber)'; msg.textContent = 'Please paste your license key.'; return; }
+
+      btn.disabled = true;
+      msg.style.color = 'var(--muted)';
+      msg.textContent = 'Verifying license key...';
+
+      try {
+        const res = await fetch('/api/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ license_key: key })
+        });
+        const data = await res.json();
+        if (data.valid) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ key, activatedAt: Date.now() }));
+          isPro = true;
+          syncProUI();
+          closeModal();
+          if (lastWorkbook) runAudit(lastWorkbook); // Re-audit all tabs immediately
+        } else {
+          msg.style.color = 'var(--red)';
+          msg.textContent = data.error || 'Invalid license key.';
+        }
+      } catch {
+        msg.style.color = 'var(--red)';
+        msg.textContent = 'Could not reach verification server. Try again.';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function handleExportCSV() {
+      if (!isPro) return openModal();
+      exportCSV();
+    }
+    function handlePrintPDF() {
+      if (!isPro) return openModal();
+      window.print();
+    }
+
+    ['dragenter', 'dragover'].forEach(evt => {
+      dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+    });
+    ['dragleave', 'drop'].forEach(evt => {
+      dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.remove('dragover'); });
+    });
+    dropzone.addEventListener('drop', e => {
+      if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', e => {
+      if (e.target.files.length) handleFile(e.target.files[0]);
+    });
+
+    function normalizeFormula(f) {
+      return f.replace(/\$?[A-Z]+\$?\d+/g, m => m.replace(/\d+/g, 'R')).toUpperCase();
+    }
+
+    function looksLikeNumber(str) {
+      if (typeof str !== 'string') return false;
+      const cleaned = str.trim().replace(/^[$€£¥,]+|[,]+$/g, '').replace(/,/g, '');
+      return cleaned !== '' && !isNaN(cleaned) && /[0-9]/.test(cleaned);
+    }
+
+    function handleFile(file) {
+      currentFileName = file.name;
+      document.getElementById('fileStatus').textContent = `Auditing "${file.name}" locally...`;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          lastWorkbook = XLSX.read(data, { type: 'array', cellFormula: true, cellNF: true });
+          runAudit(lastWorkbook);
+        } catch (err) {
+          alert('Could not parse Excel file: ' + err.message);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function runAudit(wb) {
+      allIssues = [];
+      const sheetsToAudit = isPro ? wb.SheetNames : wb.SheetNames.slice(0, 1);
+      const skippedCount = wb.SheetNames.length - sheetsToAudit.length;
+
+      const sheetSelect = document.getElementById('filterSheet');
+      sheetSelect.innerHTML = '<option value="ALL">All Audited Sheets</option>';
+
+      sheetsToAudit.forEach(sheetName => {
+        sheetSelect.innerHTML += `<option value="${sheetName}">${sheetName}</option>`;
+        const ws = wb.Sheets[sheetName];
+        if (!ws['!ref']) return;
+        const range = XLSX.utils.decode_range(ws['!ref']);
+
+        for (let C = range.s.c; C <= range.e.c; C++) {
+          const colFormulas = [];
+          const colNumbers = [];
+
+          for (let R = range.s.r; R <= range.e.r; R++) {
+            const addr = XLSX.utils.encode_cell({ r: R, c: C });
+            const cell = ws[addr];
+            if (!cell) continue;
+
+            if (cell.t === 'e' || (typeof cell.v === 'string' && /^#(REF|DIV\/0|VALUE|NAME\?|N\/A|NUM)!?$/i.test(cell.v))) {
+              allIssues.push({
+                sheet: sheetName, cell: addr, type: 'Formula Error',
+                val: cell.f ? `=${cell.f} (${cell.w || cell.v})` : (cell.w || cell.v),
+                note: 'Excel returned an error value in this cell.'
+              });
+            }
+
+            if (cell.t === 's' && !cell.f && looksLikeNumber(cell.v)) {
+              allIssues.push({
+                sheet: sheetName, cell: addr, type: 'Text-as-Number',
+                val: `"${cell.v}"`,
+                note: 'Stored as text — SUM/AVERAGE formulas will silently skip this value.'
+              });
+            }
+
+            if (cell.f) {
+              colFormulas.push({ addr, f: cell.f, norm: normalizeFormula(cell.f), val: cell.v });
+            } else if (cell.t === 'n') {
+              colNumbers.push({ addr, val: cell.v });
+            }
+          }
+
+          const totalNumericLike = colFormulas.length + colNumbers.length;
+          if (colFormulas.length >= 3 && (colFormulas.length / totalNumericLike) >= 0.5) {
+            colNumbers.forEach(n => {
+              allIssues.push({
+                sheet: sheetName, cell: n.addr, type: 'Hardcoded Override',
+                val: String(n.val),
+                note: `Static number inside a formula column (${colFormulas.length} of ${totalNumericLike} cells use formulas).`
+              });
+            });
+
+            const counts = {};
+            colFormulas.forEach(f => counts[f.norm] = (counts[f.norm] || 0) + 1);
+            const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+            const [dominantNorm, dominantCount] = sorted[0];
+            if (dominantCount >= 3 && (dominantCount / colFormulas.length) >= 0.6) {
+              colFormulas.forEach(f => {
+                if (f.norm !== dominantNorm) {
+                  allIssues.push({
+                    sheet: sheetName, cell: f.addr, type: 'Inconsistent Formula',
+                    val: `=${f.f}`,
+                    note: `Formula pattern differs from the column majority (${dominantCount}/${colFormulas.length} rows).`
+                  });
+                }
+              });
+            }
+          }
+        }
+      });
+
+      const banner = document.getElementById('upgradeBanner');
+      if (skippedCount > 0) {
+        document.getElementById('bannerText').textContent =
+          `Free Tier audited Tab 1 ("${sheetsToAudit[0]}"). ${skippedCount} additional tab(s) skipped.`;
+        banner.style.display = 'flex';
+      } else {
+        banner.style.display = 'none';
+      }
+
+      document.getElementById('fileStatus').textContent =
+        `Audited ${sheetsToAudit.length} of ${wb.SheetNames.length} sheet(s) in "${currentFileName}" — ${allIssues.length} issue(s) found.`;
+      document.getElementById('printMeta').textContent =
+        `File: ${currentFileName} | Sheets Audited: ${sheetsToAudit.length} | Generated: ${new Date().toLocaleString()} | Total Issues: ${allIssues.length}`;
+
+      document.getElementById('btnCsv').disabled = allIssues.length === 0;
+      document.getElementById('btnPrint').disabled = false;
+
+      updateKPIs();
+      renderTable();
+    }
+
+    function updateKPIs() {
+      document.getElementById('kpi-total').textContent = allIssues.length;
+      document.getElementById('kpi-override').textContent = allIssues.filter(i => i.type === 'Hardcoded Override').length;
+      document.getElementById('kpi-error').textContent = allIssues.filter(i => i.type === 'Formula Error').length;
+      document.getElementById('kpi-pattern').textContent = allIssues.filter(i => i.type === 'Inconsistent Formula').length;
+      document.getElementById('kpi-textnum').textContent = allIssues.filter(i => i.type === 'Text-as-Number').length;
+    }
+
+    function tagClass(type) {
+      if (type === 'Hardcoded Override') return 't-override';
+      if (type === 'Formula Error') return 't-error';
+      if (type === 'Inconsistent Formula') return 't-pattern';
+      return 't-textnum';
+    }
+
+    function renderTable() {
+      const q = document.getElementById('search').value.toLowerCase();
+      const s = document.getElementById('filterSheet').value;
+      const t = document.getElementById('filterType').value;
+
+      const filtered = allIssues.filter(i => {
+        const matchQ = `${i.sheet} ${i.cell} ${i.val} ${i.note}`.toLowerCase().includes(q);
+        const matchS = s === 'ALL' || i.sheet === s;
+        const matchT = t === 'ALL' || i.type === t;
+        return matchQ && matchS && matchT;
+      });
+
+      const tbody = document.getElementById('tbody');
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--green)">${allIssues.length ? 'No issues match your current filter.' : 'Clean sheet — 0 formula overrides or errors detected.'}</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(i => `
+        <tr>
+          <td><strong>${i.sheet}</strong></td>
+          <td><code>${i.cell}</code></td>
+          <td><span class="tag ${tagClass(i.type)}">${i.type}</span></td>
+          <td><code>${String(i.val).replace(/</g, '&lt;')}</code></td>
+          <td>${i.note}</td>
+        </tr>
+      `).join('');
+    }
+
+    function exportCSV() {
+      const headers = ['Sheet,Cell,IssueType,ValueOrFormula,AuditNote'];
+      const rows = allIssues.map(i => [
+        `"${i.sheet}"`, i.cell, `"${i.type}"`,
+        `"${String(i.val).replace(/"/g, '""')}"`,
+        `"${i.note.replace(/"/g, '""')}"`
+      ].join(','));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([headers.concat(rows).join('\n')], { type: 'text/csv' }));
+      a.download = `SheetAuditAI-${currentFileName.replace(/\.[^.]+$/, '')}.csv`;
+      a.click();
+    }
+  </script>
+</body>
+</html>
