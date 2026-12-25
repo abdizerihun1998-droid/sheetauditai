@@ -319,7 +319,7 @@
       sheetSelect.innerHTML = '<option value="ALL">All Audited Sheets</option>';
 
       sheetsToAudit.forEach(sheetName => {
-        sheetSelect.innerHTML += `<option value="${sheetName}">${sheetName}</option>`;
+                sheetSelect.innerHTML += `<option value="${esc(sheetName)}">${esc(sheetName)}</option>`;
         const ws = wb.Sheets[sheetName];
         if (!ws['!ref']) return;
         const range = XLSX.utils.decode_range(ws['!ref']);
