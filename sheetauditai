@@ -439,13 +439,13 @@
         return;
       }
 
-      tbody.innerHTML = filtered.map(i => `
+            tbody.innerHTML = filtered.map(i => `
         <tr>
-          <td><strong>${i.sheet}</strong></td>
-          <td><code>${i.cell}</code></td>
-          <td><span class="tag ${tagClass(i.type)}">${i.type}</span></td>
-          <td><code>${String(i.val).replace(/</g, '&lt;')}</code></td>
-          <td>${i.note}</td>
+          <td><strong>${esc(i.sheet)}</strong></td>
+          <td><code>${esc(i.cell)}</code></td>
+          <td><span class="tag ${tagClass(i.type)}">${esc(i.type)}</span></td>
+          <td><code>${esc(i.val)}</code></td>
+          <td>${esc(i.note)}</td>
         </tr>
       `).join('');
     }
