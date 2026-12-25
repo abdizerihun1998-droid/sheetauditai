@@ -302,12 +302,10 @@
         try {
           const data = new Uint8Array(e.target.result);
           lastWorkbook = XLSX.read(data, { type: 'array', cellFormula: true, cellNF: true });
-          runAudit(lastWorkbook);
-        } catch (err) {
-          alert('Could not parse Excel file: ' + err.message);
-        }
-      };
-      reader.readAsArrayBuffer(file);
+              function esc(s) {
+      return String(s).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
     }
 
     function runAudit(wb) {
